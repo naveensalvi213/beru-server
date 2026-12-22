@@ -110,8 +110,19 @@ connections: set[WebSocket] = set()
 online_members: dict[WebSocket, str] = {}
 
 
+META_B2_KEY = "_meta/drops.json"
+
+
 def load_drops() -> None:
     global drops
+    if b2_client:
+        try:
+            obj = b2_client.get_object(Bucket=B2_BUCKET, Key=META_B2_KEY)
+            drops = json.loads(obj["Body"].read().decode("utf-8"))
+            DB_FILE.write_text(json.dumps(drops, ensure_ascii=False, indent=2), encoding="utf-8")
+            return
+        except Exception:
+            pass
     if DB_FILE.exists():
         try:
             drops = json.loads(DB_FILE.read_text(encoding="utf-8"))
@@ -122,7 +133,18 @@ def load_drops() -> None:
 
 
 def save_drops() -> None:
-    DB_FILE.write_text(json.dumps(drops, ensure_ascii=False, indent=2), encoding="utf-8")
+    raw = json.dumps(drops, ensure_ascii=False, indent=2)
+    DB_FILE.write_text(raw, encoding="utf-8")
+    if b2_client:
+        try:
+            b2_client.put_object(
+                Bucket=B2_BUCKET,
+                Key=META_B2_KEY,
+                Body=raw.encode("utf-8"),
+                ContentType="application/json",
+            )
+        except Exception:
+            pass
 
 
 def prune_old_drops() -> int:
