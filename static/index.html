@@ -429,6 +429,39 @@
     .sub-row .f-ico::before { width: 11px; height: 5px; top: -3px; }
     .sub-chev { color: #52525B; font-size: 18px; font-weight: 600; }
 
+    /* Format #3: Minimal Two-Row Video Strip with Thumbnail + Caption Copy */
+    .v-card {
+      background: #121215; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 0;
+    }
+    .v-top { display: flex; align-items: center; gap: 11px; }
+    .v-thumb {
+      width: 42px; height: 54px; border-radius: 9px; overflow: hidden; flex-shrink: 0;
+      background: linear-gradient(155deg, #27272A, #18181B 55%, #3F3F46);
+      border: 1px solid rgba(255,255,255,0.14);
+      position: relative; display: flex; align-items: center; justify-content: center;
+    }
+    .v-thumb video {
+      width: 100%; height: 100%; object-fit: cover; pointer-events: none;
+    }
+    .v-play {
+      position: absolute; width: 20px; height: 20px; border-radius: 50%;
+      background: rgba(9,9,11,0.72); border: 1px solid rgba(255,255,255,0.4);
+      color: #fff; font-size: 8px; display: flex; align-items: center; justify-content: center;
+      padding-left: 1px;
+    }
+    .v-div { height: 1px; background: rgba(255,255,255,0.08); margin: 9px 0 8px; }
+    .v-cap-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .v-cap-text {
+      flex: 1; min-width: 0; font-size: 11.5px; color: #A1A1AA;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cap-copy-btn {
+      height: 26px; padding: 0 10px; border-radius: 8px; border: 1px solid #FAFAFA;
+      background: #FAFAFA; color: #09090B; font-size: 10.5px; font-weight: 700;
+      cursor: pointer; flex-shrink: 0;
+    }
+
     /* Download Progress & Complete Pop-Up + 3-Dot Action Sheet */
     .dl-bar-wrap {
       width: 100%; height: 7px; background: rgba(255,255,255,0.08);
@@ -1179,21 +1212,54 @@
   menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.classList.remove("show"); };
 
   function dropCardHtml(d) {
-    const isBeru = (d.sender || "").toLowerCase() === "beru";
-    const letter = (d.sender || "B")[0].toUpperCase();
-    const isImg = d.kind === "file" && (d.mime || "").startsWith("image/");
-    const iconHtml = isImg ? `<img src="${fileUrl(d.url)}?inline=1" alt="" />` : letter;
-    const cls = isBeru ? "di-silver" : "di-graphite";
+    const isVid = d.kind === "file" && isVideoDrop(d);
+    const isImg = d.kind === "file" && isImageDrop(d);
+    const isApk = d.kind === "file" && isApkDrop(d);
     const fLabel = (d.folder || "Docs & Notes").split("/").pop();
     const dlDone = d.kind === "file" && isDropDownloaded(d.id);
+    const captionText = (d.kind === "file" && d.text ? d.text.trim() : "");
+
     const meta = d.kind === "note"
       ? `${esc(d.sender)} · ${esc(fLabel)} · ${formatAgo(d.ts)}`
-      : `${esc(d.sender)} · ${esc(fLabel)} · ${formatSize(d.size)}${dlDone ? " · Saved" : ""} · ${formatAgo(d.ts)}`;
+      : `${esc(fLabel)} · ${formatSize(d.size)}${dlDone ? " · Saved" : ""} · ${formatAgo(d.ts)}`;
+
     const primaryAct = d.kind === "file"
       ? (dlDone
           ? `<button class="act-pill" data-open-local="${d.id}">${primaryLabelFor(d)}</button>`
           : `<button class="d-act" data-dl="${d.id}" title="Download">&darr;</button>`)
       : `<button class="d-act" data-copy="${d.id}" title="Copy">&#x2398;</button>`;
+
+    if (isVid) {
+      const capRow = captionText ? `
+        <div class="v-div"></div>
+        <div class="v-cap-row">
+          <div class="v-cap-text">${esc(captionText)}</div>
+          <button class="cap-copy-btn" data-copy-cap="${d.id}">Copy</button>
+        </div>` : "";
+      return `
+        <div class="v-card">
+          <div class="v-top">
+            <div class="v-thumb" data-open="${d.id}">
+              <video preload="metadata" muted playsinline src="${fileUrl(d.url)}?inline=1#t=0.5"></video>
+              <div class="v-play">&#9654;</div>
+            </div>
+            <div class="d-body" data-open="${d.id}">
+              <div class="d-name">${esc(d.name)}</div>
+              <div class="d-meta">${meta}</div>
+            </div>
+            <div class="d-actions">
+              ${primaryAct}
+              <button class="dot-btn" data-menu="${d.id}" title="More">&#8942;</button>
+            </div>
+          </div>
+          ${capRow}
+        </div>`;
+    }
+
+    const isBeru = (d.sender || "").toLowerCase() === "beru";
+    const letter = isApk ? "A" : (d.sender || "B")[0].toUpperCase();
+    const iconHtml = isImg ? `<img src="${fileUrl(d.url)}?inline=1" alt="" />` : letter;
+    const cls = isBeru ? "di-silver" : "di-graphite";
     return `
       <div class="drop">
         <div class="d-icon ${cls}">${iconHtml}</div>
@@ -1241,6 +1307,17 @@
         playTick();
         if (window.BeruAndroid && window.BeruAndroid.openDownloaded(d.id)) return;
         openMediaModal(d);
+      };
+    });
+    feed.querySelectorAll("[data-copy-cap]").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const d = drops.find((x) => x.id === el.dataset.copyCap);
+        if (d && d.text) {
+          navigator.clipboard.writeText(d.text);
+          playChime();
+          toast("Caption copied");
+        }
       };
     });
     feed.querySelectorAll("[data-copy]").forEach((el) => {
