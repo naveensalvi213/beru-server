@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="metal" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F4F4F5"/>
+      <stop offset="45%" stop-color="#D4D4D8"/>
+      <stop offset="100%" stop-color="#71717A"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="60" fill="#09090B"/>
+  <circle cx="128" cy="128" r="80" fill="url(#metal)"/>
+  <text x="128" y="156" text-anchor="middle" font-family="-apple-system,Segoe UI,sans-serif" font-size="96" font-weight="800" fill="#09090B">B</text>
+</svg>

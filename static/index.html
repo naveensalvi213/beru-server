@@ -1,0 +1,1642 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#09090B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+  <link rel="apple-touch-icon" href="/static/icon.svg" />
+  <title>Beru</title>
+  <style>
+    :root {
+      --bg: #09090B;
+      --surface: #121215;
+      --surface-2: #1A1A1E;
+      --line: rgba(255,255,255,0.08);
+      --line-strong: rgba(255,255,255,0.16);
+      --text: #FAFAFA;
+      --muted: #71717A;
+      --sub: #A1A1AA;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
+      user-select: none; -webkit-user-select: none;
+    }
+
+    .app {
+      position: relative; width: 100%; height: 100dvh; max-width: 480px; margin: 0 auto;
+      display: flex; flex-direction: column;
+      padding: calc(16px + env(safe-area-inset-top)) 22px calc(18px + env(safe-area-inset-bottom));
+    }
+
+    /* Top Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 44px; flex-shrink: 0; z-index: 5;
+    }
+    .brand { font-size: 21px; font-weight: 700; letter-spacing: -0.5px; color: #FAFAFA; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .status {
+      display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 500;
+      color: var(--sub); padding-right: 4px;
+    }
+    .sdot {
+      width: 7px; height: 7px; border-radius: 50%; background: #E4E4E7;
+      box-shadow: 0 0 8px rgba(228,228,231,0.55); transition: opacity 0.25s;
+    }
+    .sdot.off { background: #52525B; box-shadow: none; }
+    .icon-btn {
+      width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);
+      background: var(--surface); color: var(--sub); cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: transform 0.14s ease, border-color 0.15s, color 0.15s;
+    }
+    .icon-btn:active { transform: scale(0.9); }
+    .icon-btn:hover { border-color: var(--line-strong); color: var(--text); }
+    .icon-btn svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.9; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Views */
+    .view { display: none; flex: 1; flex-direction: column; min-height: 0; position: relative; }
+    .view.active { display: flex; animation: viewIn 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    @keyframes viewIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* HUB VIEW (3-Node Machined Metal Radar) */
+    .radar {
+      flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+      min-height: 360px;
+    }
+    .radar svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .orbit-ring {
+      position: absolute; width: min(74vw, 290px); height: min(74vw, 290px);
+      border-radius: 50%; border: 1px solid rgba(255,255,255,0.075);
+      top: 48%; left: 50%; transform: translate(-50%, -50%); pointer-events: none;
+    }
+    .node {
+      position: absolute; display: flex; flex-direction: column; align-items: center; gap: 11px;
+      cursor: pointer; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 3;
+    }
+    .node:active { transform: translate(-50%, -50%) scale(0.91) !important; }
+    .node.dragover .disc {
+      transform: scale(1.12);
+      box-shadow: 0 0 0 2px #FAFAFA, 0 24px 48px rgba(0,0,0,0.85), inset 0 1.5px 1px rgba(255,255,255,0.9);
+    }
+    .disc {
+      border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; letter-spacing: -0.6px; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s;
+      position: relative;
+    }
+    .node-beru { top: 20%; left: 50%; transform: translate(-50%, -50%); }
+    .node-beru .disc {
+      width: 104px; height: 104px; font-size: 32px; color: #09090B;
+      background: linear-gradient(145deg, #FAFAFA 0%, #D4D4D8 44%, #8E8E93 100%);
+      box-shadow:
+        0 20px 42px rgba(0,0,0,0.72),
+        inset 0 1.5px 1px rgba(255,255,255,0.95),
+        inset 0 -2px 4px rgba(0,0,0,0.34),
+        0 0 0 1px rgba(255,255,255,0.22);
+    }
+    .node-neo { top: 72%; left: 22%; transform: translate(-50%, -50%); }
+    .node-krish { top: 72%; left: 78%; transform: translate(-50%, -50%); }
+    .node-neo .disc, .node-krish .disc {
+      width: 88px; height: 88px; font-size: 27px; color: #FAFAFA;
+      background: linear-gradient(155deg, #3A3A40 0%, #1F1F24 55%, #121215 100%);
+      box-shadow:
+        0 18px 36px rgba(0,0,0,0.75),
+        inset 0 1px 0 rgba(255,255,255,0.28),
+        inset 0 -1.5px 3px rgba(0,0,0,0.6),
+        0 0 0 1px rgba(255,255,255,0.12);
+    }
+    .node-name { font-size: 14px; font-weight: 600; color: #D4D4D8; letter-spacing: 0.1px; }
+
+    .all-center {
+      position: absolute; top: 53%; left: 50%; transform: translate(-50%, -50%);
+      width: 78px; height: 78px; border-radius: 50%; cursor: pointer; z-index: 3;
+      background: #141417; border: 1px solid rgba(255,255,255,0.16);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 12px 28px rgba(0,0,0,0.68);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 13.5px; font-weight: 600; color: #E4E4E7;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s, background 0.2s;
+    }
+    .all-center small { font-size: 9.5px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+    .all-center:active { transform: translate(-50%, -50%) scale(0.9); }
+    .all-center.dragover {
+      transform: translate(-50%, -50%) scale(1.12);
+      border-color: #FAFAFA; background: #222226;
+    }
+
+    /* Animated metallic particle beam */
+    .beam-dot {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      background: #FAFAFA; box-shadow: 0 0 16px rgba(250,250,250,0.95);
+      pointer-events: none; z-index: 6; transform: translate(-50%, -50%);
+    }
+
+    .hint-bar {
+      text-align: center; font-size: 12px; color: var(--muted); margin-bottom: 14px;
+      letter-spacing: 0.1px; flex-shrink: 0;
+    }
+
+    /* DROPS FEED VIEW */
+    .drops-title { font-size: 30px; font-weight: 700; letter-spacing: -0.9px; margin: 14px 0 10px; flex-shrink: 0; }
+    .feed {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding-bottom: 16px; scrollbar-width: none;
+    }
+    .feed::-webkit-scrollbar { display: none; }
+    .empty {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 14px; padding: 64px 0; text-align: center; gap: 8px;
+    }
+    .drop {
+      padding: 15px 0; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; gap: 14px;
+      animation: dropIn 0.25s ease;
+    }
+    @keyframes dropIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .d-icon {
+      width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; font-weight: 700; overflow: hidden;
+    }
+    .d-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .di-silver {
+      color: #09090B;
+      background: linear-gradient(145deg, #E4E4E7, #9CA3AF);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.8);
+    }
+    .di-graphite {
+      color: #E4E4E7;
+      background: linear-gradient(155deg, #2E2E33, #18181B);
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .d-body { flex: 1; min-width: 0; cursor: pointer; }
+    .d-name { font-size: 15px; font-weight: 600; color: #F4F4F5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .d-meta { font-size: 12px; color: var(--muted); margin-top: 4px; font-weight: 500; }
+    .d-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .d-act {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: var(--surface-2); border: 1px solid var(--line-strong);
+      color: #E4E4E7; text-decoration: none; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; transition: transform 0.14s, background 0.15s;
+    }
+    .d-act:active { transform: scale(0.88); }
+    .d-act:hover { background: #27272C; }
+    .d-act.del { color: var(--muted); border-color: var(--line); }
+
+    /* Bottom Segmented Tab Bar */
+    .tabs {
+      height: 54px; border-radius: 17px; background: var(--surface);
+      border: 1px solid var(--line); flex-shrink: 0;
+      display: grid; grid-template-columns: 1fr 1fr; padding: 4px; z-index: 5;
+    }
+    .tab {
+      border: 0; background: transparent; cursor: pointer;
+      border-radius: 13px; display: flex; align-items: center; justify-content: center; gap: 7px;
+      font-size: 13.5px; font-weight: 600; color: var(--muted);
+      transition: background 0.18s, color 0.18s;
+    }
+    .tab.on { background: #232327; color: #FAFAFA; box-shadow: inset 0 1px 0 rgba(255,255,255,0.09); }
+    .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: #FAFAFA; display: none; }
+    .tab-dot.show { display: inline-block; }
+
+    /* TRANSFER OVERLAY (Machined Metallic Progress Ring) */
+    .overlay {
+      position: fixed; inset: 0; z-index: 30; background: rgba(9,9,11,0.96);
+      display: none; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+      padding: 28px;
+    }
+    .overlay.show { display: flex; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .ring-wrap { position: relative; width: 220px; height: 220px; display: flex; align-items: center; justify-content: center; }
+    .ring-wrap svg { width: 220px; height: 220px; transform: rotate(-90deg); }
+    .pct { position: absolute; font-size: 60px; font-weight: 600; letter-spacing: -3px; color: #FAFAFA; font-variant-numeric: tabular-nums; }
+    .pct small { font-size: 22px; color: var(--muted); letter-spacing: 0; font-weight: 500; }
+    .t-meta { text-align: center; max-width: 320px; }
+    .t-name { font-size: 16px; font-weight: 600; color: #F4F4F5; word-break: break-word; }
+    .t-speed { font-size: 13px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .cancel-btn {
+      border: 0; background: transparent; color: var(--muted); font-size: 14px;
+      font-weight: 500; padding: 10px 20px; cursor: pointer;
+    }
+
+    /* SEND SHEET (Tap Disc -> Pick File or Note) */
+    .sheet-bg {
+      position: fixed; inset: 0; z-index: 25; background: rgba(0,0,0,0.68);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-bg.show { display: flex; animation: fadeIn 0.18s ease; }
+    .sheet {
+      width: 100%; max-width: 480px; background: #141417;
+      border-top-left-radius: 28px; border-top-right-radius: 28px;
+      border: 1px solid rgba(255,255,255,0.1); border-bottom: 0;
+      padding: 14px 22px calc(24px + env(safe-area-inset-bottom));
+      animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    .grabber { width: 38px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.18); margin: 0 auto 18px; }
+    .sheet h2 { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; margin-bottom: 16px; }
+    .file-btn {
+      width: 100%; height: 58px; border-radius: 16px; cursor: pointer;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: linear-gradient(145deg, #F4F4F5 0%, #D4D4D8 65%, #A1A1AA 100%);
+      color: #09090B; font-size: 15.5px; font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.9);
+      transition: transform 0.14s ease;
+    }
+    .file-btn:active { transform: scale(0.97); }
+    .note-row { display: flex; gap: 8px; margin-top: 12px; }
+    .note-input {
+      flex: 1; height: 48px; border-radius: 14px; border: 1px solid var(--line-strong);
+      background: #0D0D10; color: #FAFAFA; font-size: 14.5px; padding: 0 14px; outline: none;
+    }
+    .note-input::placeholder { color: var(--muted); }
+    .send-note-btn {
+      width: 68px; height: 48px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.16);
+      background: #232327; color: #FAFAFA; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .send-note-btn:active { transform: scale(0.95); }
+
+    /* 3-STEP GUIDED ONBOARDING */
+    .onboard {
+      position: fixed; inset: 0; z-index: 40; background: #09090B;
+      display: none; flex-direction: column; justify-content: space-between;
+      padding: calc(36px + env(safe-area-inset-top)) 28px calc(28px + env(safe-area-inset-bottom));
+      max-width: 480px; margin: 0 auto;
+    }
+    .onboard.show { display: flex; }
+    .ob-stage {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 22px;
+    }
+    .ob-disc {
+      width: 126px; height: 126px; border-radius: 50%;
+      background: linear-gradient(145deg, #FAFAFA 0%, #D4D4D8 45%, #8E8E93 100%);
+      color: #09090B; font-size: 46px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 28px 60px rgba(0,0,0,0.8), inset 0 2px 1px rgba(255,255,255,0.95);
+      animation: floatMetal 3.6s ease-in-out infinite;
+    }
+    @keyframes floatMetal { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    .ob-title { font-size: 34px; font-weight: 700; letter-spacing: -1px; line-height: 1.08; }
+    .ob-sub { font-size: 15.5px; color: var(--sub); line-height: 1.45; max-width: 290px; }
+    .ob-dots { display: flex; justify-content: center; gap: 7px; margin-bottom: 18px; }
+    .ob-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.18); transition: width 0.2s, background 0.2s; }
+    .ob-dot.on { width: 22px; border-radius: 99px; background: #FAFAFA; }
+    .who-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 300px; margin-top: 6px; }
+    .who-btn {
+      height: 58px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.16);
+      background: #141417; color: #FAFAFA; font-size: 16px; font-weight: 700; cursor: pointer;
+      transition: transform 0.14s, background 0.15s, color 0.15s;
+    }
+    .who-btn:active { transform: scale(0.95); }
+    .who-btn:hover { background: #232327; }
+    .ob-next {
+      width: 100%; height: 56px; border-radius: 16px; border: 0; cursor: pointer;
+      background: linear-gradient(145deg, #FAFAFA 0%, #D4D4D8 100%);
+      color: #09090B; font-size: 16px; font-weight: 700;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: #1F1F23; border: 1px solid rgba(255,255,255,0.16); color: #FAFAFA;
+      padding: 10px 16px; border-radius: 99px; font-size: 13px; font-weight: 600;
+      z-index: 50; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none; white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* Note preview modal */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,0.75);
+      display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .modal-bg.show { display: flex; }
+    .modal {
+      width: 100%; max-width: 380px; background: #141417; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 24px; padding: 22px; color: #F4F4F5;
+    }
+    .modal pre {
+      white-space: pre-wrap; word-break: break-word; font-family: inherit;
+      font-size: 15px; line-height: 1.5; margin: 12px 0 18px; max-height: 52vh; overflow-y: auto;
+    }
+    .modal-btns { display: flex; gap: 8px; }
+    .modal-btns button {
+      flex: 1; height: 46px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.14);
+      background: #232327; color: #FAFAFA; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .modal-btns .primary { background: #FAFAFA; color: #09090B; border-color: #FAFAFA; }
+    .modal-btns a.btn-link {
+      flex: 1; height: 46px; border-radius: 13px; border: 1px solid #FAFAFA;
+      background: #FAFAFA; color: #09090B; font-size: 14px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; text-decoration: none;
+    }
+
+    /* In-App Media Preview Modal */
+    .media-bg {
+      position: fixed; inset: 0; z-index: 40; background: #09090B;
+      display: none; flex-direction: column;
+      padding: calc(14px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+    }
+    .media-bg.show { display: flex; }
+    .media-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;
+    }
+    .media-title { font-size: 14px; font-weight: 600; color: #F4F4F5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .media-sub { font-size: 11px; color: #71717A; margin-top: 2px; }
+    .media-stage {
+      flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden;
+    }
+    .media-stage video, .media-stage img {
+      max-width: 100%; max-height: 100%; border-radius: 16px; background: #000;
+    }
+    .media-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .media-actions button, .media-actions a {
+      flex: 1; height: 46px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.14);
+      background: #1C1C1F; color: #FAFAFA; font-size: 14px; font-weight: 600;
+      display: flex; align-items: center; justify-content: center; text-decoration: none; cursor: pointer;
+    }
+    .media-actions a.primary { background: #FAFAFA; color: #09090B; border-color: #FAFAFA; }
+
+    /* Folders & Recent sections */
+    .sec-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: #71717A; margin: 14px 2px 9px;
+    }
+    .sec-head .sec-btn {
+      font-size: 11px; color: #D4D4D8; text-transform: none; letter-spacing: 0;
+      font-weight: 600; background: none; border: none; cursor: pointer; padding: 2px 4px;
+    }
+    .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-bottom: 18px; }
+    .fcard {
+      background: linear-gradient(160deg, #16161A, #101013);
+      border: 1px solid rgba(255,255,255,0.09); border-radius: 18px;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 9px;
+      cursor: pointer; text-align: left;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .fcard:active { transform: scale(0.97); }
+    .fcard.hi { background: linear-gradient(155deg, #232328, #141417); border-color: rgba(255,255,255,0.18); }
+    .f-top { display: flex; justify-content: space-between; align-items: center; }
+    .f-ico {
+      width: 30px; height: 22px; border-radius: 6px;
+      background: linear-gradient(145deg, #D4D4D8, #71717A); position: relative;
+    }
+    .f-ico::before {
+      content: ""; position: absolute; top: -4px; left: 0;
+      width: 13px; height: 6px; border-radius: 4px 4px 0 0; background: #E4E4E7;
+    }
+    .f-ico.dark {
+      background: linear-gradient(145deg, #3F3F46, #27272A);
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    .f-ico.dark::before { background: #52525B; }
+    .f-cnt { font-size: 11px; color: #71717A; font-weight: 600; }
+    .f-name { font-size: 13px; font-weight: 700; color: #F4F4F5; letter-spacing: -0.01em; }
+    .f-sub { font-size: 11px; color: #71717A; margin-top: -5px; }
+    .crumb {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; color: #71717A; font-weight: 600; margin-bottom: 6px;
+    }
+    .crumb .back-btn {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: #141417; border: 1px solid rgba(255,255,255,0.14);
+      color: #FAFAFA; font-size: 18px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .crumb strong { color: #FAFAFA; }
+    .sub-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+    .sub-row {
+      display: flex; align-items: center; gap: 12px;
+      background: #141417; border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 15px; padding: 11px 13px; cursor: pointer;
+    }
+    .sub-row .f-ico { width: 26px; height: 19px; border-radius: 5px; flex-shrink: 0; }
+    .sub-row .f-ico::before { width: 11px; height: 5px; top: -3px; }
+    .sub-chev { color: #52525B; font-size: 18px; font-weight: 600; }
+
+    /* Download Progress & Complete Pop-Up + 3-Dot Action Sheet */
+    .dl-bar-wrap {
+      width: 100%; height: 7px; background: rgba(255,255,255,0.08);
+      border-radius: 99px; overflow: hidden; margin: 14px 0 8px;
+    }
+    .dl-bar-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #A1A1AA, #FAFAFA);
+      border-radius: 99px; transition: width 0.2s ease;
+    }
+    .dl-stats { display: flex; justify-content: space-between; font-size: 12px; color: #A1A1AA; margin-bottom: 16px; }
+    .dot-btn {
+      width: 30px; height: 30px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.1);
+      background: #1C1C20; color: #E4E4E7; font-size: 16px; line-height: 1;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .act-pill {
+      height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.18);
+      background: #FAFAFA; color: #09090B; font-size: 11px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; cursor: pointer; white-space: nowrap;
+    }
+    .menu-sheet {
+      position: fixed; inset: 0; z-index: 48; background: rgba(0,0,0,0.68);
+      display: none; align-items: flex-end; justify-content: center; padding: 16px;
+    }
+    .menu-sheet.show { display: flex; }
+    .menu-card {
+      width: 100%; max-width: 400px; background: #141417; border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .menu-title { font-size: 13px; font-weight: 600; color: #A1A1AA; padding: 0 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .menu-opt {
+      width: 100%; height: 46px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.1);
+      background: #1E1E22; color: #FAFAFA; font-size: 14px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .menu-opt.primary { background: #FAFAFA; color: #09090B; border-color: #FAFAFA; }
+    .menu-opt.danger { color: #F87171; border-color: rgba(248,113,113,0.22); }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast"></div>
+
+  <!-- 3-Step Guided Onboarding -->
+  <div class="onboard" id="onboard">
+    <div class="ob-stage" id="obStage"></div>
+    <div>
+      <div class="ob-dots" id="obDots">
+        <div class="ob-dot on"></div><div class="ob-dot"></div><div class="ob-dot"></div>
+      </div>
+      <button class="ob-next" id="obNext">Continue</button>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div class="app">
+    <div class="topbar">
+      <div class="brand" id="topBrand">Beru</div>
+      <div class="top-actions">
+        <div class="status"><span class="sdot" id="sdot"></span><span id="slabel">Online</span></div>
+        <button class="icon-btn" id="btnSound" title="Sound">
+          <svg id="soundIcon" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button class="icon-btn" id="btnGuide" title="Guide">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Hub View (Right Tab) -->
+    <div class="view" id="viewHub">
+      <div class="radar" id="radar">
+        <div class="orbit-ring"></div>
+        <svg class="lines" id="hubLines" viewBox="0 0 400 520" preserveAspectRatio="none">
+          <line x1="200" y1="104" x2="88" y2="374" stroke="rgba(255,255,255,0.16)" stroke-width="1.3" stroke-dasharray="4 6"/>
+          <line x1="200" y1="104" x2="312" y2="374" stroke="rgba(255,255,255,0.16)" stroke-width="1.3" stroke-dasharray="4 6"/>
+          <line x1="88" y1="374" x2="312" y2="374" stroke="rgba(255,255,255,0.1)" stroke-width="1.3" stroke-dasharray="4 6"/>
+        </svg>
+        <div class="node node-beru" data-target="beru" data-label="Beru">
+          <div class="disc">B</div>
+          <div class="node-name">Beru</div>
+        </div>
+        <div class="all-center" data-target="all" data-label="All">All<small>Drop</small></div>
+        <div class="node node-neo" data-target="neo" data-label="Neo">
+          <div class="disc">N</div>
+          <div class="node-name">Neo</div>
+        </div>
+        <div class="node node-krish" data-target="krish" data-label="Krish">
+          <div class="disc">K</div>
+          <div class="node-name">Krish</div>
+        </div>
+      </div>
+      <div class="hint-bar">Tap or drop a file onto any disc</div>
+    </div>
+
+    <!-- Drops View (Default Home, Left Tab) -->
+    <div class="view active" id="viewDrops">
+      <div class="drops-title" id="dropsTitle">Drops</div>
+      <div class="feed" id="feed"></div>
+    </div>
+
+    <!-- Bottom Tab Bar: Drops (Left, default) | Hub (Right) -->
+    <div class="tabs">
+      <button class="tab on" data-tab="drops">Drops <span class="tab-dot" id="newDot"></span></button>
+      <button class="tab" data-tab="hub">Hub</button>
+    </div>
+  </div>
+
+  <!-- Send Sheet -->
+  <div class="sheet-bg" id="sheetBg">
+    <div class="sheet">
+      <div class="grabber"></div>
+      <h2 id="sheetTitle">Send to Beru</h2>
+      <input type="file" id="fileInput" hidden multiple />
+      <button class="file-btn" id="pickFileBtn">Choose file, photo or video</button>
+      <div class="note-row">
+        <input class="note-input" id="noteInput" placeholder="Or type a note / link…" />
+        <button class="send-note-btn" id="sendNoteBtn">Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Metallic Transfer Ring Overlay -->
+  <div class="overlay" id="transferOverlay">
+    <div class="ring-wrap">
+      <svg viewBox="0 0 220 220">
+        <defs>
+          <linearGradient id="metalArc" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FAFAFA"/>
+            <stop offset="100%" stop-color="#71717A"/>
+          </linearGradient>
+        </defs>
+        <circle cx="110" cy="110" r="96" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6"/>
+        <circle id="progressArc" cx="110" cy="110" r="96" fill="none" stroke="url(#metalArc)" stroke-width="6" stroke-linecap="round" stroke-dasharray="603.18" stroke-dashoffset="603.18"/>
+      </svg>
+      <div class="pct"><span id="pctNum">0</span><small>%</small></div>
+    </div>
+    <div class="t-meta">
+      <div class="t-name" id="tName">Sending…</div>
+      <div class="t-speed" id="tSpeed">0 MB/s</div>
+    </div>
+    <button class="cancel-btn" id="cancelUpload">Cancel</button>
+  </div>
+
+  <!-- Note Preview Modal -->
+  <div class="modal-bg" id="noteModal">
+    <div class="modal">
+      <div style="font-size:12px;color:#71717A;font-weight:600;" id="noteModalFrom">From Beru</div>
+      <pre id="noteModalText"></pre>
+      <div class="modal-btns">
+        <button id="noteModalClose">Close</button>
+        <button class="primary" id="noteModalCopy">Copy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-App Media Preview Modal -->
+  <div class="media-bg" id="mediaModal">
+    <div class="media-head">
+      <div style="min-width:0;flex:1;">
+        <div class="media-title" id="mediaTitle">Preview</div>
+        <div class="media-sub" id="mediaSub">Fast stream</div>
+      </div>
+      <button class="icon-btn" id="mediaMenuBtn" aria-label="More" style="margin-right:4px;">&#8942;</button>
+      <button class="icon-btn" id="mediaClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="media-stage" id="mediaStage"></div>
+    <div class="media-actions">
+      <button id="mediaQualityBtn" style="display:none;">HD</button>
+      <button class="primary" id="mediaActionBtn">Download</button>
+    </div>
+  </div>
+
+  <!-- Download Progress & Complete Pop-Up -->
+  <div class="modal-bg" id="dlModal" style="z-index:46;">
+    <div class="modal">
+      <div style="font-size:12px;color:#71717A;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;" id="dlStatusLabel">Downloading</div>
+      <div style="font-size:16px;font-weight:700;color:#FAFAFA;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="dlFileName">File</div>
+      <div class="dl-bar-wrap" id="dlBarWrap"><div class="dl-bar-fill" id="dlBarFill"></div></div>
+      <div class="dl-stats" id="dlStats"><span id="dlPctText">0%</span><span id="dlMetaText">Starting…</span></div>
+      <div class="modal-btns" id="dlBtns">
+        <button id="dlSecondaryBtn">Hide</button>
+        <button class="primary" id="dlPrimaryBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3-Dot Item Menu Sheet -->
+  <div class="menu-sheet" id="menuSheet">
+    <div class="menu-card">
+      <div class="menu-title" id="menuTitle">Options</div>
+      <button class="menu-opt primary" id="menuOpenBtn">Open</button>
+      <button class="menu-opt" id="menuRedlBtn">Download again</button>
+      <button class="menu-opt danger" id="menuDelBtn">Delete</button>
+      <button class="menu-opt" id="menuCancelBtn">Cancel</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const CIRC = 2 * Math.PI * 96;
+  const urlParams = new URLSearchParams(location.search);
+  const lockedParam = (urlParams.get("me") || "").trim().toLowerCase();
+  const lockedMember = lockedParam === "neo" ? "Neo" : (lockedParam === "krish" ? "Krish" : "");
+  let me = lockedMember || localStorage.getItem("beru_me") || "";
+  if (lockedMember) {
+    localStorage.setItem("beru_me", lockedMember);
+  }
+  function notifyDevice(title, body) {
+    try {
+      if (window.BeruAndroid && typeof window.BeruAndroid.notify === "function") {
+        window.BeruAndroid.notify(String(title || "Beru"), String(body || "New drop received"));
+        return;
+      }
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(String(title || "Beru"), { body: String(body || "New drop received") });
+      }
+    } catch {}
+  }
+  function dropsApiUrl() {
+    const m = (me || "").toLowerCase();
+    if (m === "neo") return "/api/neo/drops";
+    if (m === "krish") return "/api/krish/drops";
+    return `/api/drops?viewer=${encodeURIComponent(me || "all")}`;
+  }
+  let soundOn = localStorage.getItem("beru_sound") !== "0";
+  let currentTarget = "all";
+  let currentTab = "drops";
+  let currentFolder = ""; // "" = root (Recent + Folders)
+  let showAllRecent = false;
+  let customFolders = [];
+  try { customFolders = JSON.parse(localStorage.getItem("beru_folders") || "[]"); } catch {}
+  let activeXhr = null;
+  let ws = null;
+  let drops = [];
+  let fastBase = ""; // Direct LAN URL when phone is on same Wi-Fi/hotspot as PC
+
+  async function detectLanBase() {
+    try {
+      const h = await fetch("/api/health", { cache: "no-store" });
+      const info = await h.json();
+      if (!info.lan_url) return;
+      if (location.hostname === "127.0.0.1" || location.hostname === "localhost" || location.hostname.startsWith("10.") || location.hostname.startsWith("192.168.")) {
+        fastBase = "";
+        return;
+      }
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 500);
+      const r = await fetch(`${info.lan_url}/api/health`, { signal: ctrl.signal, cache: "no-store" });
+      clearTimeout(t);
+      if (r.ok) fastBase = info.lan_url;
+    } catch {}
+  }
+  function fileUrl(url) { return fastBase ? `${fastBase}${url}` : url; }
+
+  // Register PWA SW
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+  // -------- Tactile Metallic Sound Engine (Web Audio API) --------
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function playTick() {
+    if (!soundOn) return;
+    try {
+      const ctx = getAudio(), now = ctx.currentTime;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(1100, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.035);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now); osc.stop(now + 0.045);
+    } catch {}
+  }
+  function playSend() {
+    if (!soundOn) return;
+    try {
+      const ctx = getAudio(), now = ctx.currentTime;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(280, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.14);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now); osc.stop(now + 0.2);
+    } catch {}
+  }
+  function playChime() {
+    if (!soundOn) return;
+    try {
+      const ctx = getAudio(), now = ctx.currentTime;
+      [587.33, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + i * 0.07);
+        gain.gain.setValueAtTime(0.075, now + i * 0.07);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.42);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + i * 0.07); osc.stop(now + i * 0.07 + 0.45);
+      });
+    } catch {}
+  }
+
+  // Toast
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+  }
+
+  // Sound toggle
+  function updateSoundBtn() {
+    const icon = document.getElementById("soundIcon");
+    icon.innerHTML = soundOn
+      ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+      : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+  }
+  updateSoundBtn();
+  document.getElementById("btnSound").onclick = () => {
+    soundOn = !soundOn;
+    localStorage.setItem("beru_sound", soundOn ? "1" : "0");
+    updateSoundBtn();
+    if (soundOn) playTick();
+  };
+
+  // -------- 3-Step Guided Onboarding --------
+  let obStep = 0;
+  const onboard = document.getElementById("onboard");
+  const obStage = document.getElementById("obStage");
+  const obNext = document.getElementById("obNext");
+  const obDots = document.getElementById("obDots").children;
+
+  function renderOb() {
+    for (let i = 0; i < 3; i++) obDots[i].classList.toggle("on", i === obStep);
+    if (lockedMember) {
+      obDots[2].style.display = "none";
+    }
+    if (obStep === 0) {
+      obStage.innerHTML = `
+        <div class="ob-disc">B</div>
+        <div class="ob-title">Beru ${lockedMember || ""}</div>
+        <div class="ob-sub">One clean space to drop files, videos &amp; notes between Beru, Neo &amp; Krish.</div>
+      `;
+      obNext.style.display = "block";
+      obNext.textContent = "Continue";
+    } else if (obStep === 1) {
+      obStage.innerHTML = `
+        <div class="ob-disc" style="font-size:34px;">&#8593;</div>
+        <div class="ob-title">Tap or drop.</div>
+        <div class="ob-sub">Tap any disc to send right away. Drop in the center for everyone. Zero clutter.</div>
+      `;
+      obNext.style.display = "block";
+      obNext.textContent = lockedMember ? "Open Beru" : "Next";
+    } else {
+      obStage.innerHTML = `
+        <div class="ob-title">Who are you?</div>
+        <div class="ob-sub">Pick your name on this device so your drops are labeled automatically.</div>
+        <div class="who-row">
+          <button class="who-btn" data-who="Neo">Neo</button>
+          <button class="who-btn" data-who="Krish">Krish</button>
+        </div>
+      `;
+      obNext.style.display = "none";
+      obStage.querySelectorAll(".who-btn").forEach((b) => {
+        b.onclick = () => {
+          me = b.dataset.who;
+          localStorage.setItem("beru_me", me);
+          playChime();
+          onboard.classList.remove("show");
+          connectWS();
+          fetchDrops();
+        };
+      });
+    }
+  }
+  function openGuide() { obStep = 0; renderOb(); onboard.classList.add("show"); }
+  obNext.onclick = () => {
+    playTick();
+    if (lockedMember && obStep >= 1) {
+      playChime();
+      onboard.classList.remove("show");
+      connectWS();
+      fetchDrops();
+      return;
+    }
+    obStep++;
+    renderOb();
+  };
+  document.getElementById("btnGuide").onclick = () => { playTick(); openGuide(); };
+
+  // -------- Tabs --------
+  function switchTab(tab) {
+    currentTab = tab;
+    playTick();
+    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === tab));
+    document.getElementById("viewHub").classList.toggle("active", tab === "hub");
+    document.getElementById("viewDrops").classList.toggle("active", tab === "drops");
+    if (tab === "drops") {
+      document.getElementById("newDot").classList.remove("show");
+      fetchDrops();
+    }
+  }
+  document.querySelectorAll(".tab").forEach((t) => t.onclick = () => switchTab(t.dataset.tab));
+
+  // -------- Metallic Particle Beam Animation --------
+  function animateBeam(targetKey) {
+    const radar = document.getElementById("radar");
+    const r = radar.getBoundingClientRect();
+    const fromEl = document.querySelector(`[data-target="${(me || "neo").toLowerCase()}"]`) || radar;
+    const toEl = document.querySelector(`[data-target="${targetKey}"]`) || radar;
+    const fr = fromEl.getBoundingClientRect();
+    const tr = toEl.getBoundingClientRect();
+    const x1 = fr.left + fr.width / 2 - r.left, y1 = fr.top + fr.height / 2 - r.top;
+    const x2 = tr.left + tr.width / 2 - r.left, y2 = tr.top + tr.height / 2 - r.top;
+    const dot = document.createElement("div");
+    dot.className = "beam-dot";
+    dot.style.left = x1 + "px"; dot.style.top = y1 + "px";
+    radar.appendChild(dot);
+    dot.animate([
+      { left: x1 + "px", top: y1 + "px", opacity: 0.2, transform: "translate(-50%,-50%) scale(0.7)" },
+      { opacity: 1, transform: "translate(-50%,-50%) scale(1.25)", offset: 0.45 },
+      { left: x2 + "px", top: y2 + "px", opacity: 0, transform: "translate(-50%,-50%) scale(0.5)" },
+    ], { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }).onfinish = () => dot.remove();
+  }
+
+  // -------- Send Sheet & Upload --------
+  const sheetBg = document.getElementById("sheetBg");
+  const fileInput = document.getElementById("fileInput");
+  const noteInput = document.getElementById("noteInput");
+
+  function openSheet(target, label) {
+    currentTarget = target;
+    document.getElementById("sheetTitle").textContent = label === "All" ? "Send to Everyone" : `Send to ${label}`;
+    sheetBg.classList.add("show");
+    playTick();
+  }
+  sheetBg.onclick = (e) => { if (e.target === sheetBg) sheetBg.classList.remove("show"); };
+
+  document.querySelectorAll("[data-target]").forEach((el) => {
+    el.addEventListener("click", () => openSheet(el.dataset.target, el.dataset.label));
+    // Desktop drag & drop straight onto any disc!
+    el.addEventListener("dragover", (e) => { e.preventDefault(); el.classList.add("dragover"); });
+    el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.classList.remove("dragover");
+      const files = e.dataTransfer?.files;
+      if (files && files.length) uploadFile(files[0], el.dataset.target);
+    });
+  });
+
+  document.getElementById("pickFileBtn").onclick = () => { playTick(); fileInput.click(); };
+  fileInput.onchange = () => {
+    if (fileInput.files && fileInput.files.length) {
+      sheetBg.classList.remove("show");
+      uploadFile(fileInput.files[0], currentTarget);
+      fileInput.value = "";
+    }
+  };
+
+  async function sendNote() {
+    const val = noteInput.value.trim();
+    if (!val) return;
+    noteInput.value = "";
+    sheetBg.classList.remove("show");
+    playSend();
+    animateBeam(currentTarget);
+    const fd = new FormData();
+    fd.append("sender", me || "Neo");
+    fd.append("target", currentTarget);
+    fd.append("text", val);
+    try {
+      const r = await fetch("/api/send", { method: "POST", body: fd });
+      if (!r.ok) throw new Error();
+      playChime();
+      toast("Sent");
+    } catch { toast("Send failed"); }
+  }
+  document.getElementById("sendNoteBtn").onclick = sendNote;
+  noteInput.addEventListener("keydown", (e) => { if (e.key === "Enter") sendNote(); });
+
+  function uploadFile(file, target) {
+    playSend();
+    animateBeam(target);
+    const overlay = document.getElementById("transferOverlay");
+    const arc = document.getElementById("progressArc");
+    const pctEl = document.getElementById("pctNum");
+    const nameEl = document.getElementById("tName");
+    const speedEl = document.getElementById("tSpeed");
+
+    overlay.classList.add("show");
+    nameEl.textContent = file.name;
+    pctEl.textContent = "0";
+    arc.style.strokeDashoffset = CIRC;
+    speedEl.textContent = "Starting…";
+
+    const t0 = performance.now();
+    const xhr = new XMLHttpRequest();
+    activeXhr = xhr;
+    xhr.open("POST", "/api/send", true);
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pct = Math.min(100, Math.round((e.loaded / e.total) * 100));
+      pctEl.textContent = pct;
+      arc.style.strokeDashoffset = CIRC * (1 - pct / 100);
+      const dt = Math.max(0.1, (performance.now() - t0) / 1000);
+      const mbps = (e.loaded / (1024 * 1024)) / dt;
+      speedEl.textContent = `${mbps.toFixed(1)} MB/s · ${formatSize(e.total)}`;
+    };
+    xhr.onload = () => {
+      activeXhr = null;
+      overlay.classList.remove("show");
+      if (xhr.status >= 200 && xhr.status < 300) {
+        playChime();
+        toast("Delivered");
+      } else {
+        toast("Upload failed");
+      }
+    };
+    xhr.onerror = () => { activeXhr = null; overlay.classList.remove("show"); toast("Network error"); };
+    xhr.onabort = () => { activeXhr = null; overlay.classList.remove("show"); toast("Cancelled"); };
+
+    const fd = new FormData();
+    fd.append("sender", me || "Neo");
+    fd.append("target", target);
+    fd.append("file", file);
+    xhr.send(fd);
+  }
+  document.getElementById("cancelUpload").onclick = () => { if (activeXhr) activeXhr.abort(); };
+
+  // -------- Drops Feed --------
+  function formatSize(bytes) {
+    if (!bytes) return "";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+  function formatAgo(ts) {
+    const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+    if (s < 60) return "Now";
+    if (s < 3600) return Math.floor(s / 60) + "m";
+    if (s < 86400) return Math.floor(s / 3600) + "h";
+    return Math.floor(s / 86400) + "d";
+  }
+  function esc(str) {
+    return (str || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  let downloadedMap = {};
+  function refreshDownloadedMap() {
+    try {
+      if (window.BeruAndroid && typeof window.BeruAndroid.getDownloadedMap === "function") {
+        downloadedMap = JSON.parse(window.BeruAndroid.getDownloadedMap() || "{}");
+      }
+    } catch {}
+  }
+  function isDropDownloaded(id) {
+    if (downloadedMap[id]) return true;
+    try {
+      if (window.BeruAndroid && typeof window.BeruAndroid.isDownloaded === "function") {
+        const ok = window.BeruAndroid.isDownloaded(id);
+        if (ok) downloadedMap[id] = true;
+        return ok;
+      }
+    } catch {}
+    return false;
+  }
+  function isApkDrop(d) {
+    return /\.apk$/i.test((d && d.name) || "");
+  }
+  function primaryLabelFor(d) {
+    if (isApkDrop(d)) return "Install";
+    if (isVideoDrop(d)) return "Play";
+    return "Open";
+  }
+
+  // -------- Download Progress & Complete Pop-Up --------
+  const dlModal = document.getElementById("dlModal");
+  const dlStatusLabel = document.getElementById("dlStatusLabel");
+  const dlFileName = document.getElementById("dlFileName");
+  const dlBarWrap = document.getElementById("dlBarWrap");
+  const dlBarFill = document.getElementById("dlBarFill");
+  const dlStats = document.getElementById("dlStats");
+  const dlPctText = document.getElementById("dlPctText");
+  const dlMetaText = document.getElementById("dlMetaText");
+  const dlSecondaryBtn = document.getElementById("dlSecondaryBtn");
+  const dlPrimaryBtn = document.getElementById("dlPrimaryBtn");
+  let activeDlDropId = "";
+
+  function startSmartDownload(d) {
+    if (!d || d.kind !== "file") return;
+    const absUrl = /^https?:/i.test(fileUrl(d.url))
+      ? fileUrl(d.url)
+      : (location.origin + fileUrl(d.url));
+
+    if (window.BeruAndroid && typeof window.BeruAndroid.startDownload === "function") {
+      activeDlDropId = d.id;
+      dlStatusLabel.textContent = "Downloading";
+      dlFileName.textContent = d.name;
+      dlBarWrap.style.display = "block";
+      dlStats.style.display = "flex";
+      dlBarFill.style.width = "4%";
+      dlPctText.textContent = "0%";
+      dlMetaText.textContent = formatSize(d.size) || "Starting…";
+      dlSecondaryBtn.textContent = "Hide";
+      dlSecondaryBtn.onclick = () => dlModal.classList.remove("show");
+      dlPrimaryBtn.textContent = "Cancel";
+      dlPrimaryBtn.onclick = () => {
+        window.BeruAndroid.cancelDownload(d.id);
+        dlModal.classList.remove("show");
+      };
+      dlModal.classList.add("show");
+      window.BeruAndroid.startDownload(d.id, absUrl, d.name, d.mime || "application/octet-stream");
+    } else {
+      // Browser fallback
+      const a = document.createElement("a");
+      a.href = absUrl;
+      a.download = d.name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("Downloading " + d.name);
+    }
+  }
+
+  window.__beruDlProgress = (dropId, pct, done, total, speed) => {
+    if (activeDlDropId !== dropId) return;
+    const safePct = pct >= 0 ? pct : 35;
+    dlBarFill.style.width = safePct + "%";
+    dlPctText.textContent = pct >= 0 ? `${pct}%` : "…";
+    const sp = speed > 0 ? `${(speed / (1024 * 1024)).toFixed(2)} MB/s` : "";
+    const sz = total > 0 ? `${formatSize(done)} / ${formatSize(total)}` : formatSize(done);
+    dlMetaText.textContent = [sz, sp].filter(Boolean).join(" · ");
+  };
+
+  window.__beruDlCancelled = (dropId) => {
+    if (activeDlDropId === dropId) {
+      dlModal.classList.remove("show");
+      activeDlDropId = "";
+    }
+    toast("Cancelled");
+  };
+
+  window.__beruDlDone = (dropId, filename, mime, ok) => {
+    activeDlDropId = "";
+    if (!ok) {
+      dlStatusLabel.textContent = "Failed";
+      dlFileName.textContent = filename || "Download failed";
+      dlBarWrap.style.display = "none";
+      dlStats.style.display = "none";
+      dlSecondaryBtn.textContent = "Close";
+      dlSecondaryBtn.onclick = () => dlModal.classList.remove("show");
+      dlPrimaryBtn.textContent = "Retry";
+      dlPrimaryBtn.onclick = () => {
+        dlModal.classList.remove("show");
+        const found = drops.find((x) => x.id === dropId);
+        if (found) startSmartDownload(found);
+      };
+      dlModal.classList.add("show");
+      return;
+    }
+
+    downloadedMap[dropId] = true;
+    playChime();
+    renderDrops();
+    if (mediaCurrent && mediaCurrent.id === dropId) updateMediaActionBtn(mediaCurrent);
+
+    const d = drops.find((x) => x.id === dropId) || { id: dropId, name: filename, mime: mime };
+    const isApk = /\.apk$/i.test(filename || d.name || "");
+    const isVid = isVideoDrop(d);
+    dlStatusLabel.textContent = "Downloaded";
+    dlFileName.textContent = filename || d.name || "Saved to Downloads";
+    dlBarFill.style.width = "100%";
+    dlPctText.textContent = "100%";
+    dlMetaText.textContent = isApk ? "Saved to Downloads" : ((isVid || isImageDrop(d)) ? "Saved to Gallery (Beru)" : "Saved to Downloads");
+    dlSecondaryBtn.textContent = "Close";
+    dlSecondaryBtn.onclick = () => dlModal.classList.remove("show");
+    dlPrimaryBtn.textContent = isApk ? "Install App" : (isVid ? "Play Video" : "Open File");
+    dlPrimaryBtn.onclick = () => {
+      dlModal.classList.remove("show");
+      if (window.BeruAndroid && typeof window.BeruAndroid.openDownloaded === "function") {
+        window.BeruAndroid.openDownloaded(dropId);
+      } else if (isVid) {
+        openMediaModal(d);
+      }
+    };
+    dlModal.classList.add("show");
+  };
+
+  // -------- 3-Dot Action Menu --------
+  const menuSheet = document.getElementById("menuSheet");
+  const menuTitle = document.getElementById("menuTitle");
+  const menuOpenBtn = document.getElementById("menuOpenBtn");
+  const menuRedlBtn = document.getElementById("menuRedlBtn");
+  const menuDelBtn = document.getElementById("menuDelBtn");
+  const menuCancelBtn = document.getElementById("menuCancelBtn");
+  let menuDrop = null;
+
+  function openItemMenu(d) {
+    menuDrop = d;
+    const dl = isDropDownloaded(d.id);
+    menuTitle.textContent = d.name;
+    if (d.kind === "file") {
+      menuOpenBtn.style.display = "flex";
+      menuOpenBtn.textContent = dl ? primaryLabelFor(d) : "Download";
+      menuOpenBtn.onclick = () => {
+        menuSheet.classList.remove("show");
+        if (dl) {
+          if (window.BeruAndroid && window.BeruAndroid.openDownloaded(d.id)) return;
+          openMediaModal(d);
+        } else {
+          startSmartDownload(d);
+        }
+      };
+      menuRedlBtn.style.display = dl ? "flex" : "none";
+      menuRedlBtn.onclick = () => {
+        menuSheet.classList.remove("show");
+        startSmartDownload(d);
+      };
+    } else {
+      menuOpenBtn.style.display = "flex";
+      menuOpenBtn.textContent = "Copy note";
+      menuOpenBtn.onclick = () => {
+        menuSheet.classList.remove("show");
+        navigator.clipboard.writeText(d.text || d.name);
+        playChime();
+        toast("Copied");
+      };
+      menuRedlBtn.style.display = "none";
+    }
+    menuDelBtn.onclick = async () => {
+      menuSheet.classList.remove("show");
+      playTick();
+      await fetch(`/api/drops/${d.id}`, { method: "DELETE" });
+    };
+    menuSheet.classList.add("show");
+  }
+  menuCancelBtn.onclick = () => menuSheet.classList.remove("show");
+  menuSheet.onclick = (e) => { if (e.target === menuSheet) menuSheet.classList.remove("show"); };
+
+  function dropCardHtml(d) {
+    const isBeru = (d.sender || "").toLowerCase() === "beru";
+    const letter = (d.sender || "B")[0].toUpperCase();
+    const isImg = d.kind === "file" && (d.mime || "").startsWith("image/");
+    const iconHtml = isImg ? `<img src="${fileUrl(d.url)}?inline=1" alt="" />` : letter;
+    const cls = isBeru ? "di-silver" : "di-graphite";
+    const fLabel = (d.folder || "Docs & Notes").split("/").pop();
+    const dlDone = d.kind === "file" && isDropDownloaded(d.id);
+    const meta = d.kind === "note"
+      ? `${esc(d.sender)} · ${esc(fLabel)} · ${formatAgo(d.ts)}`
+      : `${esc(d.sender)} · ${esc(fLabel)} · ${formatSize(d.size)}${dlDone ? " · Saved" : ""} · ${formatAgo(d.ts)}`;
+    const primaryAct = d.kind === "file"
+      ? (dlDone
+          ? `<button class="act-pill" data-open-local="${d.id}">${primaryLabelFor(d)}</button>`
+          : `<button class="d-act" data-dl="${d.id}" title="Download">&darr;</button>`)
+      : `<button class="d-act" data-copy="${d.id}" title="Copy">&#x2398;</button>`;
+    return `
+      <div class="drop">
+        <div class="d-icon ${cls}">${iconHtml}</div>
+        <div class="d-body" data-open="${d.id}">
+          <div class="d-name">${esc(d.name)}</div>
+          <div class="d-meta">${meta}</div>
+        </div>
+        <div class="d-actions">
+          ${primaryAct}
+          <button class="dot-btn" data-menu="${d.id}" title="More">&#8942;</button>
+        </div>
+      </div>`;
+  }
+
+  function wireDropEvents(feed) {
+    feed.querySelectorAll("[data-open]").forEach((el) => {
+      el.onclick = () => {
+        const d = drops.find((x) => x.id === el.dataset.open);
+        if (!d) return;
+        playTick();
+        if (d.kind === "file") {
+          if (isApkDrop(d)) {
+            if (isDropDownloaded(d.id) && window.BeruAndroid && window.BeruAndroid.openDownloaded(d.id)) return;
+            startSmartDownload(d);
+            return;
+          }
+          openMediaModal(d);
+        } else {
+          openNoteModal(d);
+        }
+      };
+    });
+    feed.querySelectorAll("[data-dl]").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const d = drops.find((x) => x.id === el.dataset.dl);
+        if (d) startSmartDownload(d);
+      };
+    });
+    feed.querySelectorAll("[data-open-local]").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const d = drops.find((x) => x.id === el.dataset.openLocal);
+        if (!d) return;
+        playTick();
+        if (window.BeruAndroid && window.BeruAndroid.openDownloaded(d.id)) return;
+        openMediaModal(d);
+      };
+    });
+    feed.querySelectorAll("[data-copy]").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const d = drops.find((x) => x.id === el.dataset.copy);
+        if (d) { navigator.clipboard.writeText(d.text || d.name); playChime(); toast("Copied"); }
+      };
+    });
+    feed.querySelectorAll("[data-menu]").forEach((el) => {
+      el.onclick = (e) => {
+        e.stopPropagation();
+        const d = drops.find((x) => x.id === el.dataset.menu);
+        if (d) { playTick(); openItemMenu(d); }
+      };
+    });
+  }
+
+  function renderDrops() {
+    const feed = document.getElementById("feed");
+    const titleEl = document.getElementById("dropsTitle");
+
+    if (currentFolder) {
+      const parts = currentFolder.split("/");
+      const leaf = parts[parts.length - 1];
+      titleEl.textContent = leaf;
+
+      const subMap = new Map();
+      const filesHere = [];
+      for (const d of drops) {
+        const f = d.folder || "Docs & Notes";
+        if (f === currentFolder) {
+          filesHere.push(d);
+        } else if (f.startsWith(currentFolder + "/")) {
+          const rest = f.slice(currentFolder.length + 1).split("/")[0];
+          const fullSub = `${currentFolder}/${rest}`;
+          subMap.set(fullSub, (subMap.get(fullSub) || 0) + 1);
+        }
+      }
+      for (const cf of customFolders) {
+        if (cf.startsWith(currentFolder + "/")) {
+          const rest = cf.slice(currentFolder.length + 1).split("/")[0];
+          const fullSub = `${currentFolder}/${rest}`;
+          if (!subMap.has(fullSub)) subMap.set(fullSub, 0);
+        }
+      }
+
+      const crumbHtml = `
+        <div class="crumb">
+          <button class="back-btn" id="folderBackBtn" aria-label="Back">&lsaquo;</button>
+          <span>Drops /</span><strong>${esc(parts.join(" / "))}</strong>
+        </div>`;
+
+      const subs = Array.from(subMap.entries());
+      const subHtml = subs.length ? `
+        <div class="sec-head"><span>Subfolders</span><span>${subs.length}</span></div>
+        <div class="sub-list">
+          ${subs.map(([fullPath, cnt], idx) => {
+            const subName = fullPath.split("/").pop();
+            return `
+              <div class="sub-row" data-folder="${esc(fullPath)}">
+                <div class="f-ico ${idx === 0 ? "" : "dark"}"></div>
+                <div class="d-body">
+                  <div class="d-name">${esc(subName)}</div>
+                  <div class="d-meta">${cnt} item${cnt === 1 ? "" : "s"}</div>
+                </div>
+                <span class="sub-chev">&rsaquo;</span>
+              </div>`;
+          }).join("")}
+        </div>` : "";
+
+      const filesHtml = `
+        <div class="sec-head"><span>Files here</span><span>${filesHere.length}</span></div>
+        ${filesHere.length ? filesHere.map(dropCardHtml).join("") : `<div class="empty" style="padding:28px 0;">Empty folder.</div>`}`;
+
+      feed.innerHTML = crumbHtml + subHtml + filesHtml;
+      document.getElementById("folderBackBtn").onclick = () => {
+        playTick();
+        const p = currentFolder.split("/");
+        p.pop();
+        currentFolder = p.join("/");
+        renderDrops();
+      };
+      feed.querySelectorAll("[data-folder]").forEach((el) => {
+        el.onclick = () => { playTick(); currentFolder = el.dataset.folder; renderDrops(); };
+      });
+      wireDropEvents(feed);
+      return;
+    }
+
+    titleEl.textContent = "Drops";
+    const recent = showAllRecent ? drops : drops.slice(0, 4);
+    const hasMoreRecent = drops.length > 4;
+
+    // Aggregate top-level folders
+    const defaults = ["Editing Videos", "3D & Renders", "Automation", "Docs & Notes"];
+    const folderStats = new Map();
+    for (const df of defaults) folderStats.set(df, { count: 0, subs: new Set() });
+    for (const cf of customFolders) {
+      const top = cf.split("/")[0];
+      if (!folderStats.has(top)) folderStats.set(top, { count: 0, subs: new Set() });
+      const segs = cf.split("/");
+      if (segs.length > 1) folderStats.get(top).subs.add(segs[1]);
+    }
+    for (const d of drops) {
+      const f = d.folder || "Docs & Notes";
+      const segs = f.split("/");
+      const top = segs[0];
+      if (!folderStats.has(top)) folderStats.set(top, { count: 0, subs: new Set() });
+      const st = folderStats.get(top);
+      st.count++;
+      if (segs.length > 1) st.subs.add(segs[1]);
+    }
+
+    const recentHtml = `
+      <div class="sec-head" style="margin-top:4px;">
+        <span>Recent</span>
+        ${hasMoreRecent ? `<button class="sec-btn" id="toggleRecentBtn">${showAllRecent ? "Show less" : `Show more (${drops.length})`}</button>` : ""}
+      </div>
+      ${recent.length ? recent.map(dropCardHtml).join("") : `<div class="empty" style="padding:24px 0;">No drops yet.</div>`}`;
+
+    const folderCards = Array.from(folderStats.entries()).map(([name, st], idx) => {
+      const subText = st.subs.size > 0
+        ? `${st.subs.size} subfolder${st.subs.size === 1 ? "" : "s"}`
+        : `${st.count} item${st.count === 1 ? "" : "s"}`;
+      return `
+        <button class="fcard ${idx === 0 ? "hi" : ""}" data-folder="${esc(name)}">
+          <div class="f-top">
+            <div class="f-ico ${idx === 0 ? "" : "dark"}"></div>
+            <span class="f-cnt">${st.count}</span>
+          </div>
+          <div class="f-name">${esc(name)}</div>
+          <div class="f-sub">${subText}</div>
+        </button>`;
+    }).join("");
+
+    const foldersHtml = `
+      <div class="sec-head"><span>Folders</span><button class="sec-btn" id="newFolderBtn">+ New</button></div>
+      <div class="fgrid">${folderCards}</div>`;
+
+    feed.innerHTML = recentHtml + foldersHtml;
+    const tr = document.getElementById("toggleRecentBtn");
+    if (tr) {
+      tr.onclick = () => {
+        playTick();
+        showAllRecent = !showAllRecent;
+        renderDrops();
+      };
+    }
+    feed.querySelectorAll("[data-folder]").forEach((el) => {
+      el.onclick = () => { playTick(); currentFolder = el.dataset.folder; renderDrops(); };
+    });
+    const nf = document.getElementById("newFolderBtn");
+    if (nf) {
+      nf.onclick = () => {
+        const name = (prompt("New folder name:") || "").trim().replace(/[/\\]/g, "");
+        if (!name) return;
+        if (!customFolders.includes(name)) {
+          customFolders.push(name);
+          localStorage.setItem("beru_folders", JSON.stringify(customFolders));
+        }
+        playChime();
+        renderDrops();
+      };
+    }
+    wireDropEvents(feed);
+  }
+
+  // -------- In-App Media Preview Modal --------
+  const mediaModal = document.getElementById("mediaModal");
+  const mediaStage = document.getElementById("mediaStage");
+  const mediaTitle = document.getElementById("mediaTitle");
+  const mediaSub = document.getElementById("mediaSub");
+  const mediaQualityBtn = document.getElementById("mediaQualityBtn");
+  const mediaActionBtn = document.getElementById("mediaActionBtn");
+  const mediaMenuBtn = document.getElementById("mediaMenuBtn");
+  let mediaCurrent = null;
+  let mediaPreviewMode = true;
+
+  function updateMediaActionBtn(d) {
+    const dl = isDropDownloaded(d.id);
+    if (dl) {
+      mediaActionBtn.textContent = primaryLabelFor(d);
+      mediaActionBtn.onclick = () => {
+        if (window.BeruAndroid && window.BeruAndroid.openDownloaded(d.id)) return;
+        toast("Already saved in Downloads");
+      };
+    } else {
+      mediaActionBtn.textContent = "Download";
+      mediaActionBtn.onclick = () => startSmartDownload(d);
+    }
+  }
+  mediaMenuBtn.onclick = () => {
+    if (mediaCurrent) { playTick(); openItemMenu(mediaCurrent); }
+  };
+
+  function isVideoDrop(d) {
+    return (d.mime || "").startsWith("video/") || /\.(mp4|mov|webm|mkv)$/i.test(d.name || "");
+  }
+  function isImageDrop(d) {
+    return (d.mime || "").startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(d.name || "");
+  }
+  function renderMediaVideo() {
+    if (!mediaCurrent) return;
+    const base = fileUrl(mediaCurrent.url);
+    const usePreview = !fastBase && mediaPreviewMode;
+    const src = usePreview ? `${base}?inline=1&preview=1` : `${base}?inline=1`;
+    mediaSub.textContent = fastBase
+      ? "Direct Wi-Fi · Full HD"
+      : (usePreview ? "Fast stream (smooth playback)" : "Full HD · May buffer on slow data");
+    mediaQualityBtn.style.display = fastBase ? "none" : "flex";
+    mediaQualityBtn.textContent = usePreview ? "Switch to HD" : "Fast stream";
+    mediaStage.innerHTML = `<video controls autoplay playsinline preload="auto" src="${src}"></video>`;
+  }
+  function openMediaModal(d) {
+    mediaCurrent = d;
+    mediaTitle.textContent = d.name;
+    updateMediaActionBtn(d);
+    mediaQualityBtn.style.display = "none";
+    if (isVideoDrop(d)) {
+      mediaPreviewMode = true;
+      renderMediaVideo();
+      mediaModal.classList.add("show");
+    } else if (isImageDrop(d)) {
+      mediaSub.textContent = fastBase ? "Direct Wi-Fi" : formatSize(d.size);
+      mediaStage.innerHTML = `<img src="${fileUrl(d.url)}?inline=1" alt="" />`;
+      mediaModal.classList.add("show");
+    } else {
+      if (isDropDownloaded(d.id) && window.BeruAndroid && window.BeruAndroid.openDownloaded(d.id)) return;
+      startSmartDownload(d);
+    }
+  }
+  function closeMediaModal() {
+    const vid = mediaStage.querySelector("video");
+    if (vid) { try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch {} }
+    mediaStage.innerHTML = "";
+    mediaModal.classList.remove("show");
+    mediaCurrent = null;
+  }
+  mediaQualityBtn.onclick = () => {
+    playTick();
+    mediaPreviewMode = !mediaPreviewMode;
+    renderMediaVideo();
+  };
+  document.getElementById("mediaClose").onclick = () => { playTick(); closeMediaModal(); };
+
+  function openNoteModal(d) {
+    document.getElementById("noteModalFrom").textContent = `From ${d.sender}`;
+    document.getElementById("noteModalText").textContent = d.text || d.name;
+    document.getElementById("noteModal").classList.add("show");
+    document.getElementById("noteModalCopy").onclick = () => {
+      navigator.clipboard.writeText(d.text || d.name);
+      playChime();
+      toast("Copied");
+    };
+  }
+  document.getElementById("noteModalClose").onclick = () => document.getElementById("noteModal").classList.remove("show");
+  document.getElementById("noteModal").onclick = (e) => { if (e.target.id === "noteModal") e.target.classList.remove("show"); };
+
+  async function fetchDrops() {
+    try {
+      const r = await fetch(dropsApiUrl());
+      const data = await r.json();
+      drops = data.drops || [];
+      renderDrops();
+    } catch {}
+  }
+
+  // -------- Live WebSocket --------
+  function connectWS() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const sdot = document.getElementById("sdot");
+    const slabel = document.getElementById("slabel");
+    if (ws) try { ws.close(); } catch {}
+    ws = new WebSocket(`${proto}://${location.host}/ws?member=${encodeURIComponent(me || "Neo")}`);
+    ws.onopen = () => { sdot.classList.remove("off"); slabel.textContent = "Online"; };
+    ws.onclose = () => {
+      sdot.classList.add("off"); slabel.textContent = "Offline";
+      setTimeout(connectWS, 3000);
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "new_drop") {
+          const tgt = (msg.target || "all").toLowerCase();
+          const snd = (msg.drop.sender || "").toLowerCase();
+          const v = (me || "all").toLowerCase();
+          if (tgt === "all" || tgt === v || snd === v || v === "all") {
+            fetchDrops();
+            if (currentTab !== "drops") document.getElementById("newDot").classList.add("show");
+            if (snd !== v) {
+              playChime();
+              toast(`${msg.drop.sender}: ${msg.drop.name}`);
+              notifyDevice(`Beru · ${msg.drop.sender}`, msg.drop.name);
+            }
+          }
+        } else if (msg.type === "delete_drop") {
+          drops = drops.filter((x) => x.id !== msg.id);
+          renderDrops();
+        }
+      } catch {}
+    };
+  }
+
+  // -------- Back Button Handler (Prevents accidental app close!) --------
+  let lastBackTs = 0;
+  window.__beruHandleBack = () => {
+    // -2. Close 3-dot menu
+    if (menuSheet.classList.contains("show")) {
+      menuSheet.classList.remove("show");
+      playTick();
+      return "handled";
+    }
+    // -1. Hide download popup (download continues in background!)
+    if (dlModal.classList.contains("show")) {
+      dlModal.classList.remove("show");
+      playTick();
+      return "handled";
+    }
+    // 0. Close Media preview modal (pauses video cleanly!)
+    if (mediaModal.classList.contains("show")) {
+      closeMediaModal();
+      playTick();
+      return "handled";
+    }
+    // 1. Close Note preview modal
+    const nm = document.getElementById("noteModal");
+    if (nm.classList.contains("show")) {
+      nm.classList.remove("show");
+      playTick();
+      return "handled";
+    }
+    // 2. Close Send sheet
+    if (sheetBg.classList.contains("show")) {
+      sheetBg.classList.remove("show");
+      playTick();
+      return "handled";
+    }
+    // 3. Step back inside Onboarding guide
+    if (onboard.classList.contains("show")) {
+      if (obStep > 0) {
+        obStep--;
+        renderOb();
+        playTick();
+        return "handled";
+      }
+      if (me) {
+        onboard.classList.remove("show");
+        playTick();
+        return "handled";
+      }
+    }
+    // 4. Step back from Subfolder -> Folder -> Drops root
+    if (currentTab === "drops" && currentFolder) {
+      const p = currentFolder.split("/");
+      p.pop();
+      currentFolder = p.join("/");
+      renderDrops();
+      playTick();
+      return "handled";
+    }
+    // 5. Switch Hub -> Drops (default) instead of exiting
+    if (currentTab !== "drops") {
+      switchTab("drops");
+      return "handled";
+    }
+    // 6. Double-back within 2.2s to exit from Drops root
+    const now = Date.now();
+    if (now - lastBackTs > 2200) {
+      lastBackTs = now;
+      toast("Press back again to exit");
+      return "handled";
+    }
+    return "exit";
+  };
+
+  // Boot — if locked via ?me=Neo or ?me=Krish, skip "Who are you?" completely!
+  refreshDownloadedMap();
+  detectLanBase();
+  if (lockedMember) {
+    document.title = `Beru ${lockedMember}`;
+    const tb = document.getElementById("topBrand");
+    if (tb) tb.textContent = `Beru ${lockedMember}`;
+    const obKey = `beru_seen_${lockedMember}`;
+    if (!localStorage.getItem(obKey)) {
+      localStorage.setItem(obKey, "1");
+    }
+    connectWS();
+    fetchDrops();
+  } else if (!me) {
+    openGuide();
+  } else {
+    connectWS();
+    fetchDrops();
+  }
+})();
+</script>
+</body>
+</html>

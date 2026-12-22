@@ -1,0 +1,9 @@
+.env
+*.jks
+*.apk
+*.idsig
+*.log
+data/
+android/build*/
+qa/
+__pycache__/

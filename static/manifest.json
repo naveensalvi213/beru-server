@@ -1,0 +1,17 @@
+{
+  "name": "Beru",
+  "short_name": "Beru",
+  "description": "Fast, minimal 3-node file & note sharing for Beru, Neo, and Krish.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
