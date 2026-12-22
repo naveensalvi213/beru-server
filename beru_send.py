@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 import requests
 
-BERU_URL = os.environ.get("BERU_URL", "http://127.0.0.1:8787").rstrip("/")
+BERU_URL = os.environ.get("BERU_URL", "https://beru-server.onrender.com").rstrip("/")
 
 
 def main() -> int:
