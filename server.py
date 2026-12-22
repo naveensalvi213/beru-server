@@ -233,7 +233,7 @@ def get_lan_ip() -> str:
         return ""
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health():
     port = int(os.environ.get("BERU_PORT", "8787"))
     lan_ip = get_lan_ip()
