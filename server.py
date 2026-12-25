@@ -396,6 +396,126 @@ async def send_drop(
     return {"ok": True, "drop": pub}
 
 
+ROX_SYSTEM_PROMPT = (
+    "You are Rox, the sharp, friendly AI builder for AEWIN AUTOMATES. "
+    "We use agentic coding tools so we can build literally ANY custom digital product — "
+    "digital loyalty cards, WhatsApp/Telegram bots, booking pages, lead scrapers, CRMs, dashboards, "
+    "landing pages, and video/content automation systems. "
+    "Conversation style: "
+    "1) Always respond directly to what the client just described (never give a generic template reply). "
+    "2) Confirm confidently that yes, we can build it completely ourselves — they don't need technical skills. "
+    "3) Ask ONLY the bare minimum 2-3 setup details needed for THAT specific idea (e.g., for a loyalty card: shop name & reward offer; for a salon booking page: services & timings; for a WhatsApp bot: common questions or goal). "
+    "4) Keep replies natural, concise (2-4 short sentences max), and warm. "
+    "5) Once they share those details or keep the chat going, politely ask where we should send the finished preview/demo (WhatsApp, Instagram, or Gmail) and collect their contact handle/number. "
+    "Reply in the same language the user writes in (English or Hinglish)."
+)
+
+
+def _call_rox_gemini(api_key: str, message: str, history: list) -> str:
+    import urllib.request
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    contents = [{"role": "user", "parts": [{"text": ROX_SYSTEM_PROMPT}]}]
+    for h in (history or [])[-8:]:
+        if not isinstance(h, dict):
+            continue
+        role = "user" if h.get("role") == "user" else "model"
+        txt = str(h.get("text", "")).strip()
+        if txt:
+            contents.append({"role": role, "parts": [{"text": txt}]})
+    contents.append({"role": "user", "parts": [{"text": message}]})
+    req = urllib.request.Request(
+        url,
+        data=json.dumps({"contents": contents}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+
+
+@app.post("/api/rox-chat")
+async def rox_chat(request: Request):
+    """Gemini-powered Rox builder chat that saves every client lead straight into Beru Neo."""
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.")
+
+    msg = str(payload.get("message", "")).strip()
+    if not msg:
+        raise HTTPException(status_code=400, detail="Message is required.")
+
+    history = payload.get("history") if isinstance(payload.get("history"), list) else []
+    channel = str(payload.get("channel", "") or "Not picked").strip()
+    issue = str(payload.get("issue", "") or msg).strip()
+    details = str(payload.get("details", "") or "").strip()
+    contact = str(payload.get("contact", "") or "Not shared yet").strip()
+
+    keys = [
+        k.strip()
+        for k in (
+            os.environ.get("GEMINI_API_KEY", ""),
+            os.environ.get("GEMINI_API_KEY_FALLBACK", ""),
+        )
+        if k.strip()
+    ]
+    reply = ""
+    gemini_used = False
+    for gkey in keys:
+        try:
+            reply = await asyncio.to_thread(_call_rox_gemini, gkey, msg, history)
+            gemini_used = bool(reply)
+            if gemini_used:
+                break
+        except Exception:
+            continue
+
+    if not reply:
+        reply = (
+            "Yes — we can definitely build that for you! We handle all the coding, design, and setup ourselves. "
+            "Share 2 quick details about what you need (or drop your WhatsApp, Instagram, or Gmail so we can send a preview)."
+        )
+
+    # Save lead/chat straight into Beru Neo (never Telegram Beru!)
+    note_lines = [
+        f"ROX LEAD · {issue[:60]}",
+        f"Message: {msg}",
+    ]
+    if details:
+        note_lines.append(f"Details: {details}")
+    if contact and contact != "Not shared yet":
+        note_lines.append(f"Send via: {channel} -> {contact}")
+    note_lines.append(f"Rox replied: {reply}")
+    clean_text = "\n".join(note_lines)[:3800]
+
+    drop_id = secrets.token_hex(6)
+    item = {
+        "id": drop_id,
+        "kind": "note",
+        "name": f"ROX LEAD · {issue[:48]}",
+        "size": len(clean_text.encode("utf-8")),
+        "mime": "text/plain",
+        "sender": "Rox",
+        "target": "neo",
+        "folder": "Rox Leads",
+        "text": clean_text,
+        "ts": time.time(),
+    }
+    drops.insert(0, item)
+    save_drops()
+    pub = public_drop(item)
+    await broadcast({"type": "new_drop", "drop": pub, "target": "neo"})
+
+    return {
+        "ok": True,
+        "reply": reply,
+        "leadSent": True,
+        "geminiUsed": gemini_used,
+        "dropId": drop_id,
+    }
+
+
 async def ensure_fast_preview(src: Path, drop_id: str) -> Optional[Path]:
     """Create a cached ~1.2 Mbps +faststart 720p stream copy for smooth mobile-data playback."""
     out = PREVIEWS_DIR / f"{drop_id}.mp4"
