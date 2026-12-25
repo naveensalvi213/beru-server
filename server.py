@@ -13,7 +13,7 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 try:
@@ -108,6 +108,8 @@ def b2_presigned_url(key: str, filename: str, mime: str, inline: bool = False, e
 drops: list[dict] = []
 connections: set[WebSocket] = set()
 online_members: dict[WebSocket, str] = {}
+# Instant SSE subscribers: list of (viewer_lower, asyncio.Queue)
+sse_subscribers: list[tuple[str, asyncio.Queue]] = []
 
 
 META_B2_KEY = "_meta/drops.json"
@@ -171,6 +173,17 @@ def prune_old_drops() -> int:
     return removed
 
 
+def _target_matches(target: str, sender: str, viewer: str) -> bool:
+    t = (target or "all").lower()
+    s = (sender or "Beru").lower()
+    v = (viewer or "all").lower()
+    if v in ("all", "beru", ""):
+        return True
+    if t == "all":
+        return True
+    return t == v or s == v
+
+
 async def broadcast(event: dict) -> None:
     dead = []
     payload = json.dumps(event, ensure_ascii=False)
@@ -182,6 +195,30 @@ async def broadcast(event: dict) -> None:
     for ws in dead:
         connections.discard(ws)
         online_members.pop(ws, None)
+
+    # Push instantly to all matching SSE listeners (Android foreground service + web tabs)
+    ev_type = event.get("type", "")
+    if ev_type in ("new_drop", "delete_drop", "update_drop", "notify"):
+        target = str(event.get("target") or (event.get("drop") or {}).get("target") or "all")
+        sender = str(event.get("sender") or (event.get("drop") or {}).get("sender") or "Beru")
+        dead_sse = []
+        for entry in list(sse_subscribers):
+            viewer, q = entry
+            if ev_type != "delete_drop" and not _target_matches(target, sender, viewer):
+                continue
+            try:
+                q.put_nowait(payload)
+            except asyncio.QueueFull:
+                try:
+                    q.get_nowait()
+                    q.put_nowait(payload)
+                except Exception:
+                    dead_sse.append(entry)
+            except Exception:
+                dead_sse.append(entry)
+        for entry in dead_sse:
+            if entry in sse_subscribers:
+                sse_subscribers.remove(entry)
 
 
 def visible_to(drop: dict, viewer: str) -> bool:
@@ -279,20 +316,325 @@ def infer_folder(name: str, kind: str = "file", mime: str = "", explicit: str = 
     return "Docs & Notes"
 
 
+VALID_FORMATS = {
+    "auto",
+    "note",
+    "chat",
+    "blocks",
+    "html",
+    "markdown",
+    "checklist",
+    "table",
+    "code",
+    "json",
+}
+
+
+def _derive_copy_text(title: str, fmt: str, text: str, payload: dict) -> str:
+    explicit = str(payload.get("copy_text") or "").strip()
+    if explicit:
+        return explicit
+    if fmt == "chat":
+        msgs = payload.get("messages") or []
+        if isinstance(msgs, list) and msgs:
+            lines = []
+            for m in msgs:
+                if not isinstance(m, dict):
+                    continue
+                author = str(m.get("author") or m.get("role") or "").strip()
+                body = str(m.get("text") or "").strip()
+                t = str(m.get("time") or "").strip()
+                prefix = f"[{t}] " if t else ""
+                lines.append(f"{prefix}{author}: {body}" if author else f"{prefix}{body}")
+            return "\n".join(lines)
+    if fmt == "checklist":
+        items = payload.get("items") or []
+        if isinstance(items, list) and items:
+            return "\n".join(
+                f"{'[x]' if (isinstance(i, dict) and i.get('done')) else '[ ]'} {i.get('text') if isinstance(i, dict) else str(i)}"
+                for i in items
+            )
+    if fmt == "table":
+        cols = payload.get("columns") or []
+        rows = payload.get("rows") or []
+        out = []
+        if isinstance(cols, list) and cols:
+            out.append("\t".join(str(c) for c in cols))
+        if isinstance(rows, list):
+            for r in rows:
+                if isinstance(r, list):
+                    out.append("\t".join(str(c) for c in r))
+        if out:
+            return "\n".join(out)
+    if fmt == "blocks":
+        parts = []
+        for b in payload.get("blocks") or []:
+            if not isinstance(b, dict):
+                continue
+            bt = b.get("type", "")
+            if bt == "chat":
+                for m in b.get("messages") or []:
+                    if isinstance(m, dict):
+                        author = str(m.get("author") or m.get("role") or "").strip()
+                        parts.append(f"{author}: {m.get('text', '')}" if author else str(m.get("text", "")))
+            elif bt == "key_value":
+                for row in b.get("items") or []:
+                    if isinstance(row, dict):
+                        parts.append(f"{row.get('label', '')}: {row.get('value', '')}")
+            elif bt == "checklist":
+                for item in b.get("items") or []:
+                    if isinstance(item, dict):
+                        parts.append(f"{'[x]' if item.get('done') else '[ ]'} {item.get('text', '')}")
+            elif bt == "steps":
+                for idx, step in enumerate(b.get("items") or [], 1):
+                    txt = step.get("text", "") if isinstance(step, dict) else str(step)
+                    parts.append(f"{idx}. {txt}")
+            elif b.get("text") or b.get("code") or b.get("content"):
+                parts.append(str(b.get("text") or b.get("code") or b.get("content")))
+        if parts:
+            return "\n".join(parts)
+    return text or title
+
+
 def public_drop(d: dict) -> dict:
-    folder = infer_folder(d.get("name", ""), d.get("kind", "file"), d.get("mime", ""), d.get("folder", ""))
-    return {
+    kind = d.get("kind", "file")
+    fmt = (d.get("format") or ("note" if kind == "note" else "")).lower()
+    folder = infer_folder(d.get("name", ""), kind, d.get("mime", ""), d.get("folder", ""))
+    out = {
         "id": d["id"],
-        "kind": d["kind"],
+        "kind": kind,
+        "format": fmt,
         "name": d["name"],
+        "subtitle": d.get("subtitle", ""),
         "size": d.get("size", 0),
         "mime": d.get("mime", ""),
         "sender": d.get("sender", "Beru"),
+        "target": d.get("target", "all"),
         "text": d.get("text", ""),
+        "copy_text": d.get("copy_text", "") or d.get("text", ""),
         "folder": folder,
+        "tags": d.get("tags") or [],
+        "priority": d.get("priority", "normal"),
         "ts": d.get("ts", 0),
-        "url": f"/api/files/{d['id']}" if d["kind"] == "file" else "",
+        "url": f"/api/files/{d['id']}" if kind == "file" else "",
     }
+    if d.get("payload") is not None:
+        out["payload"] = d["payload"]
+    return out
+
+
+async def _create_rich_drop(payload: dict, forced_target: Optional[str] = None) -> dict:
+    sender_clean = str(payload.get("sender") or "Beru").strip() or "Beru"
+    target_clean = (forced_target or str(payload.get("target") or "all")).strip().lower()
+    if target_clean not in ("all", "neo", "krish", "beru"):
+        target_clean = "all"
+
+    raw_fmt = str(payload.get("format") or "auto").strip().lower()
+    fmt = raw_fmt if raw_fmt in VALID_FORMATS else "auto"
+    if fmt == "auto":
+        if isinstance(payload.get("blocks"), list) and payload["blocks"]:
+            fmt = "blocks"
+        elif isinstance(payload.get("messages"), list) and payload["messages"]:
+            fmt = "chat"
+        elif payload.get("html"):
+            fmt = "html"
+        elif isinstance(payload.get("rows"), list) and payload["rows"]:
+            fmt = "table"
+        elif isinstance(payload.get("items"), list) and payload["items"]:
+            fmt = "checklist"
+        elif payload.get("code") is not None:
+            fmt = "code"
+        elif payload.get("data") is not None:
+            fmt = "json"
+        else:
+            fmt = "auto"
+
+    text = str(payload.get("text") or payload.get("body") or payload.get("code") or payload.get("markdown") or "")
+    if fmt == "json" and not text and payload.get("data") is not None:
+        text = json.dumps(payload["data"], ensure_ascii=False, indent=2)
+
+    title = str(payload.get("title") or payload.get("name") or "").strip()
+    if not title:
+        if fmt == "chat" and isinstance(payload.get("messages"), list) and payload["messages"]:
+            first = payload["messages"][0]
+            snippet = str(first.get("text", "")) if isinstance(first, dict) else str(first)
+            title = snippet.splitlines()[0][:64] if snippet else "Chat"
+        elif text.strip():
+            title = text.strip().splitlines()[0][:64]
+        elif fmt == "html":
+            title = "Custom UI"
+        elif fmt == "blocks":
+            title = "Rich share"
+        else:
+            title = "Shared item"
+
+    subtitle = str(payload.get("subtitle") or "").strip()
+    folder_raw = str(payload.get("folder") or "").strip()
+    tags = [str(t).strip() for t in (payload.get("tags") or []) if str(t).strip()][:8]
+    priority = "high" if str(payload.get("priority") or "").lower() == "high" else "normal"
+    should_notify = payload.get("notify", True) is not False
+
+    rich_payload: dict = {}
+    for k in ("messages", "blocks", "html", "items", "columns", "rows", "language", "actions", "data", "copy_text"):
+        if payload.get(k) is not None:
+            rich_payload[k] = payload[k]
+
+    copy_text = _derive_copy_text(title, fmt, text, rich_payload)
+    resolved_folder = infer_folder(title, "note", "text/plain", folder_raw)
+
+    drop_id = secrets.token_hex(6)
+    size_est = len(json.dumps(rich_payload, ensure_ascii=False).encode("utf-8")) + len(text.encode("utf-8"))
+    item = {
+        "id": drop_id,
+        "kind": "rich",
+        "format": fmt,
+        "name": title[:120],
+        "subtitle": subtitle[:180],
+        "size": size_est,
+        "mime": "text/html" if fmt == "html" else "application/json",
+        "sender": sender_clean,
+        "target": target_clean,
+        "folder": resolved_folder,
+        "tags": tags,
+        "priority": priority,
+        "text": text,
+        "copy_text": copy_text,
+        "payload": rich_payload,
+        "ts": time.time(),
+    }
+    drops.insert(0, item)
+    save_drops()
+    pub = public_drop(item)
+    await broadcast({
+        "type": "new_drop",
+        "drop": pub,
+        "target": target_clean,
+        "sender": sender_clean,
+        "notify": should_notify,
+        "priority": priority,
+    })
+    return pub
+
+
+@app.post("/api/share")
+async def share_rich_drop(request: Request):
+    """Universal free-form adaptive share endpoint for any thread/agent."""
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="JSON object expected.")
+    pub = await _create_rich_drop(payload)
+    return {"ok": True, "drop": pub}
+
+
+@app.post("/api/neo/share")
+async def share_neo_rich_drop(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.")
+    pub = await _create_rich_drop(payload, forced_target="neo")
+    return {"ok": True, "drop": pub}
+
+
+@app.post("/api/krish/share")
+async def share_krish_rich_drop(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.")
+    pub = await _create_rich_drop(payload, forced_target="krish")
+    return {"ok": True, "drop": pub}
+
+
+@app.post("/api/notify")
+async def send_instant_notify(request: Request):
+    """Send an instant push notification to Beru Neo / Krish / All without creating a file drop."""
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.")
+    target_clean = str(payload.get("target") or "all").strip().lower()
+    if target_clean not in ("all", "neo", "krish", "beru"):
+        target_clean = "all"
+    sender_clean = str(payload.get("sender") or "Beru").strip() or "Beru"
+    title = str(payload.get("title") or "Beru").strip()[:120]
+    body = str(payload.get("body") or payload.get("message") or "").strip()[:500]
+    if not body:
+        raise HTTPException(status_code=400, detail="body is required.")
+    priority = "high" if str(payload.get("priority") or "").lower() == "high" else "normal"
+    event = {
+        "type": "notify",
+        "id": secrets.token_hex(6),
+        "target": target_clean,
+        "sender": sender_clean,
+        "title": title,
+        "body": body,
+        "drop_id": str(payload.get("drop_id") or "").strip(),
+        "url": str(payload.get("url") or "").strip(),
+        "priority": priority,
+        "ts": time.time(),
+    }
+    await broadcast(event)
+    return {"ok": True, "event": event, "sse_clients": len(sse_subscribers), "ws_clients": len(connections)}
+
+
+@app.get("/api/drops/{drop_id}")
+async def get_single_drop(drop_id: str):
+    item = next((d for d in drops if d["id"] == drop_id), None)
+    if not item:
+        raise HTTPException(status_code=404, detail="Drop not found")
+    return {"ok": True, "drop": public_drop(item)}
+
+
+async def _sse_stream(viewer: str, request: Request):
+    q: asyncio.Queue = asyncio.Queue(maxsize=100)
+    entry = (viewer.strip().lower() or "all", q)
+    sse_subscribers.append(entry)
+    try:
+        yield f": connected {viewer}\n\n"
+        while True:
+            if await request.is_disconnected():
+                break
+            try:
+                msg = await asyncio.wait_for(q.get(), timeout=18.0)
+                yield f"data: {msg}\n\n"
+            except asyncio.TimeoutError:
+                yield ": ping\n\n"
+    finally:
+        if entry in sse_subscribers:
+            sse_subscribers.remove(entry)
+
+
+@app.get("/api/events")
+async def sse_events(request: Request, viewer: str = Query(default="all")):
+    return StreamingResponse(
+        _sse_stream(viewer, request),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.get("/api/{member}/events")
+async def sse_member_events(member: str, request: Request):
+    m = member.strip().lower()
+    if m not in ("neo", "krish", "beru", "all"):
+        raise HTTPException(status_code=404, detail="Unknown member")
+    return StreamingResponse(
+        _sse_stream(m, request),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.post("/api/neo/send")
@@ -392,7 +734,7 @@ async def send_drop(
 
     # Notify connected clients (each client checks if drop is meant for it)
     pub = public_drop(item)
-    await broadcast({"type": "new_drop", "drop": pub, "target": target_clean})
+    await broadcast({"type": "new_drop", "drop": pub, "target": target_clean, "sender": sender_clean, "notify": True})
     return {"ok": True, "drop": pub}
 
 
@@ -484,35 +826,48 @@ async def rox_chat(request: Request):
             "Share 2 quick details about what you need (or drop your WhatsApp, Instagram, or Gmail so we can send a preview)."
         )
 
-    # Save lead/chat straight into Beru Neo (never Telegram Beru!)
-    note_lines = [
-        f"ROX LEAD · {issue[:60]}",
-        f"Message: {msg}",
-    ]
+    # Save lead/chat straight into Beru Neo as a true conversation bubble UI (never flat text!)
+    chat_messages = []
+    for h in (history or [])[-8:]:
+        if not isinstance(h, dict):
+            continue
+        htxt = str(h.get("text", "")).strip()
+        if not htxt:
+            continue
+        chat_messages.append({
+            "role": "them" if h.get("role") == "user" else "me",
+            "author": "Lead" if h.get("role") == "user" else "Rox",
+            "text": htxt,
+        })
+    chat_messages.append({"role": "them", "author": "Lead", "text": msg})
     if details:
-        note_lines.append(f"Details: {details}")
+        chat_messages.append({"role": "system", "author": "Details", "text": details})
     if contact and contact != "Not shared yet":
-        note_lines.append(f"Send via: {channel} -> {contact}")
-    note_lines.append(f"Rox replied: {reply}")
-    clean_text = "\n".join(note_lines)[:3800]
+        chat_messages.append({"role": "system", "author": "Contact", "text": f"{channel}: {contact}"})
+    chat_messages.append({"role": "me", "author": "Rox", "text": reply})
 
-    drop_id = secrets.token_hex(6)
-    item = {
-        "id": drop_id,
-        "kind": "note",
-        "name": f"ROX LEAD · {issue[:48]}",
-        "size": len(clean_text.encode("utf-8")),
-        "mime": "text/plain",
-        "sender": "Rox",
-        "target": "neo",
-        "folder": "Rox Leads",
-        "text": clean_text,
-        "ts": time.time(),
-    }
-    drops.insert(0, item)
-    save_drops()
-    pub = public_drop(item)
-    await broadcast({"type": "new_drop", "drop": pub, "target": "neo"})
+    actions = []
+    if contact and contact != "Not shared yet":
+        actions.append({"label": f"Copy {channel}", "copy": contact})
+    actions.append({"label": "Copy reply", "copy": reply})
+
+    pub = await _create_rich_drop(
+        {
+            "sender": "Rox",
+            "target": "neo",
+            "title": f"Rox Lead · {issue[:48]}",
+            "subtitle": f"{channel} · {contact}" if contact and contact != "Not shared yet" else channel,
+            "folder": "Rox Leads",
+            "format": "chat",
+            "messages": chat_messages,
+            "actions": actions,
+            "priority": "high" if contact and contact != "Not shared yet" else "normal",
+            "notify": True,
+            "tags": ["lead", "rox"],
+        },
+        forced_target="neo",
+    )
+    drop_id = pub["id"]
 
     return {
         "ok": True,
