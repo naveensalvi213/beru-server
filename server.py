@@ -414,7 +414,6 @@ ROX_SYSTEM_PROMPT = (
 def _call_rox_gemini(api_key: str, message: str, history: list) -> str:
     import urllib.request
 
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     contents = [{"role": "user", "parts": [{"text": ROX_SYSTEM_PROMPT}]}]
     for h in (history or [])[-8:]:
         if not isinstance(h, dict):
@@ -424,14 +423,22 @@ def _call_rox_gemini(api_key: str, message: str, history: list) -> str:
         if txt:
             contents.append({"role": role, "parts": [{"text": txt}]})
     contents.append({"role": "user", "parts": [{"text": message}]})
-    req = urllib.request.Request(
-        url,
-        data=json.dumps({"contents": contents}).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    body = json.dumps({"contents": contents}).encode("utf-8")
+    last_err = None
+    for model in ("gemini-flash-latest", "gemini-3.1-flash-lite"):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+        except Exception as e:
+            last_err = e
+    raise last_err or RuntimeError("Gemini request failed")
 
 
 @app.post("/api/rox-chat")
